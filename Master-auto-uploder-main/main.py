@@ -2,7 +2,10 @@
 import os
 import asyncio
 import threading
+
+from pyrogram import filters
 from pyrogram.handlers import MessageHandler
+
 # IMPORTANT: Import Pyromod Client before other Pyrogram-related modules
 from pyromod import Client
 
@@ -25,10 +28,18 @@ def home():
 
 def run_flask():
     port = int(os.environ.get("PORT", 8080))
+
     app.run(
         host="0.0.0.0",
         port=port,
         use_reloader=False
+    )
+
+
+# Debug handler: Log incoming private messages
+async def debug_message(client, message):
+    LOGGER.info(
+        f"INCOMING MESSAGE: {message.text or message.caption or 'Non-text message'}"
     )
 
 
@@ -51,16 +62,16 @@ async def main():
     try:
         # Start Telegram bot
         await bot.start()
-        bot.add_handler(
-    MessageHandler(
-        lambda client, message: LOGGER.info(
-            f"INCOMING MESSAGE: {message.text}"
-        ),
-        filters.private
-    ),
-    group=99
-)
         bot_started = True
+
+        # Register debug handler
+        bot.add_handler(
+            MessageHandler(
+                debug_message,
+                filters.private
+            ),
+            group=99
+        )
 
         bot_info = await bot.get_me()
 
