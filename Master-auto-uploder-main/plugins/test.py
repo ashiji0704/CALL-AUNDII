@@ -1,6 +1,6 @@
 
 from pyrogram import filters
-from pyromod import Client
+from listener import Client
 
 
 @Client.on_message(filters.command("ping"))
