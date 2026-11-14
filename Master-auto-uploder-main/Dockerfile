@@ -23,4 +23,4 @@ COPY . .
 
 RUN install -m 755 /app/appxdl /usr/local/bin/appxdl
 
-CMD ["python", "main.py"]
+   CMD ["python", "minimal.py"]
