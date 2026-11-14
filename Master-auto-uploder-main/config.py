@@ -1,14 +1,30 @@
 import os
 ##Code Written By @ItsMeMaster
-##Code Written By @ItsMeMaster
+
+
+def _int(name, default=0):
+    try:
+        return int(os.environ.get(name, default))
+    except (TypeError, ValueError):
+        return default
+
 
 class Config(object):
-    BOT_TOKEN = "9191236890:AAFhWrSnjz2r-2lJnwk626PkVLcxpQ2xgPY"
-    DB_NAME = "Cluster0"
-    API_ID = "34089293"
-    API_HASH = "0120e6ba93955b2d0865dab92060a2fc"
-    ADMIN_ID = 7440679362
-    DB_URL = "mongodb+srv://ashiji0704_db_user:k0gZpIDN3FVqFX9c@cluster0.zrrgkm1.mongodb.net/"
-    LOG_CHANNEL = "-1003916926010" # Your Log Channel ID (Bot ko ADMIN BNAYE)
-    USERLINK = "https://t.me/Obito_Tobi_07"
-    TUTORIAL_VIDEO = "https://t.me/Natking_uploader_bot"
+    # --- Secrets: Render ke Environment tab me set karo ---
+    BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
+    API_ID = _int("API_ID")
+    API_HASH = os.environ.get("API_HASH", "").strip()
+    DB_URL = os.environ.get("DB_URL", "").strip()
+
+    # --- Settings ---
+    DB_NAME = os.environ.get("DB_NAME", "Cluster0")
+    ADMIN_ID = _int("ADMIN_ID", _int("OWNER", 8195746277))
+    LOG_CHANNEL = os.environ.get("LOG_CHANNEL", "-1004365720978")  # Bot ko ADMIN banaye
+    USERLINK = os.environ.get("USERLINK", "https://t.me/dddddiuhdd")
+    TUTORIAL_VIDEO = os.environ.get("TUTORIAL_VIDEO", "https://t.me/Natking_uploader_bot")
+
+
+# Missing values ka saaf error, taaki crash ka kaaran logs me dikhe
+_missing = [k for k in ("BOT_TOKEN", "API_ID", "API_HASH", "DB_URL") if not getattr(Config, k)]
+if _missing:
+    raise RuntimeError(f"Missing environment variables: {', '.join(_missing)}")
