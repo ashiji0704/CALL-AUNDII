@@ -18,9 +18,9 @@ class Config(object):
 
     # --- Settings ---
     DB_NAME = os.environ.get("DB_NAME", "Cluster0")
-    ADMIN_ID = _int("ADMIN_ID", _int("OWNER", 8195746277))
-    LOG_CHANNEL = os.environ.get("LOG_CHANNEL", "-1004365720978")  # Bot ko ADMIN banaye
-    USERLINK = os.environ.get("USERLINK", "https://t.me/dddddiuhdd")
+    ADMIN_ID = _int("ADMIN_ID", _int("OWNER", 7440679362))
+    LOG_CHANNEL = os.environ.get("LOG_CHANNEL", "-1003916926010")  # Bot ko ADMIN banaye
+    USERLINK = os.environ.get("USERLINK", "https://t.me/Obito_Tobi_07")
     TUTORIAL_VIDEO = os.environ.get("TUTORIAL_VIDEO", "https://t.me/Natking_uploader_bot")
 
 
