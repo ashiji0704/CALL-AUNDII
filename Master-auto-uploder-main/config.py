@@ -10,7 +10,7 @@ def _int(name, default=0):
 
 
 class Config(object):
-    # --- Secrets: Render ke Environment tab me set karo ---
+    # --- Secrets: Set in  Render ke Environment tab ---
     BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
     API_ID = _int("API_ID")
     API_HASH = os.environ.get("API_HASH", "").strip()
@@ -19,12 +19,12 @@ class Config(object):
     # --- Settings ---
     DB_NAME = os.environ.get("DB_NAME", "Cluster0")
     ADMIN_ID = _int("ADMIN_ID", _int("OWNER", 7440679362))
-    LOG_CHANNEL = os.environ.get("LOG_CHANNEL", "-1003916926010")  # Bot ko ADMIN banaye
+    LOG_CHANNEL = os.environ.get("LOG_CHANNEL", "-1003916926010")  # Make the bot an admin
     USERLINK = os.environ.get("USERLINK", "https://t.me/Obito_Tobi_07")
-    TUTORIAL_VIDEO = os.environ.get("TUTORIAL_VIDEO", "https://t.me/Natking_uploader_bot")
+    TUTORIAL_VIDEO = os.environ.get("TUTORIAL_VIDEO", "https://t.me/ASHIJI07")
 
 
-# Missing values ka saaf error, taaki crash ka kaaran logs me dikhe
+# Clear error for missing values, so that the cause of a crash is visible in the logs
 _missing = [k for k in ("BOT_TOKEN", "API_ID", "API_HASH", "DB_URL") if not getattr(Config, k)]
 if _missing:
     raise RuntimeError(f"Missing environment variables: {', '.join(_missing)}")
