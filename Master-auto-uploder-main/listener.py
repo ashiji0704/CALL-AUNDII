@@ -1,6 +1,6 @@
 """
-Pyromod ka chhota replacement: sirf `bot.listen(chat_id=..., timeout=...)`.
-Import karne par pyrogram.Client me `listen` method judta hai.
+A concise replacement for `wait_for`: simply `bot.listen(chat_id=..., timeout=...)`.
+Importing it adds the `listen` method to `pyrogram.Client`.
 """
 import asyncio
 
