@@ -3,8 +3,8 @@ from pyrogram import filters, StopPropagation
 from listener import Client, deliver
 
 
-# Sabse pehle chalta hai (group -100). Agar koi listen() wait kar raha hai
-# to normal (non-command) message usi ko jata hai aur baaki handlers nahi chalte.
+# This runs first (Group -100). If a listen() call is waiting,
+# then a normal (non-command) message is delivered to it, and no other handlers are executed.
 @Client.on_message(filters.incoming, group=-100)
 async def catch_for_listener(client, message):
     text = message.text or message.caption or ""
