@@ -4,7 +4,7 @@ import asyncio
 import threading
 
 from pyrogram import filters
-from pyrogram.handlers import MessageHandler
+from pyrogram.handlers import MessageHandler, RawUpdateHandler
 
 # IMPORTANT: Import Pyromod Client before other Pyrogram-related modules
 from pyromod import Client
@@ -36,10 +36,18 @@ def run_flask():
     )
 
 
-# Debug handler: Print every incoming private message
+# Debug normal incoming messages
 async def debug_message(client, message):
     print(
         f"INCOMING MESSAGE: {message.text or message.caption or 'Non-text message'}",
+        flush=True
+    )
+
+
+# Debug raw Telegram updates
+async def debug_raw_update(client, update, users, chats):
+    print(
+        f"RAW UPDATE RECEIVED: {type(update).__name__}",
         flush=True
     )
 
@@ -65,9 +73,17 @@ async def main():
         await bot.start()
         bot_started = True
 
-        print("DEBUG HANDLER REGISTERING...", flush=True)
+        print("BOT CONNECTION STARTED", flush=True)
 
-        # Register debug handler
+        # Register raw update handler
+        bot.add_handler(
+            RawUpdateHandler(debug_raw_update),
+            group=-1
+        )
+
+        print("RAW UPDATE HANDLER REGISTERED", flush=True)
+
+        # Register normal private message handler
         bot.add_handler(
             MessageHandler(
                 debug_message,
@@ -76,17 +92,13 @@ async def main():
             group=99
         )
 
-        print("DEBUG HANDLER REGISTERED!", flush=True)
+        print("MESSAGE DEBUG HANDLER REGISTERED", flush=True)
 
         bot_info = await bot.get_me()
 
         print(
             f"BOT STARTED: @{bot_info.username}",
             flush=True
-        )
-
-        LOGGER.info(
-            f"<--- @{bot_info.username} Started --->"
         )
 
         # Recover incomplete batches
@@ -101,7 +113,7 @@ async def main():
         )
         tasks.append(scheduler_task)
 
-        LOGGER.info("Daily update schedulers started")
+        print("DAILY SCHEDULERS STARTED", flush=True)
 
         # Keep bot running
         await asyncio.Event().wait()
@@ -125,7 +137,7 @@ async def main():
         if bot_started:
             await bot.stop()
 
-        LOGGER.info("<--- Bot Stopped --->")
+        print("BOT STOPPED", flush=True)
 
 
 if __name__ == "__main__":
