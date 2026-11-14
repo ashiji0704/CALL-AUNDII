@@ -36,10 +36,11 @@ def run_flask():
     )
 
 
-# Debug handler: Log incoming private messages
+# Debug handler: Print every incoming private message
 async def debug_message(client, message):
-    LOGGER.info(
-        f"INCOMING MESSAGE: {message.text or message.caption or 'Non-text message'}"
+    print(
+        f"INCOMING MESSAGE: {message.text or message.caption or 'Non-text message'}",
+        flush=True
     )
 
 
@@ -64,6 +65,8 @@ async def main():
         await bot.start()
         bot_started = True
 
+        print("DEBUG HANDLER REGISTERING...", flush=True)
+
         # Register debug handler
         bot.add_handler(
             MessageHandler(
@@ -73,7 +76,14 @@ async def main():
             group=99
         )
 
+        print("DEBUG HANDLER REGISTERED!", flush=True)
+
         bot_info = await bot.get_me()
+
+        print(
+            f"BOT STARTED: @{bot_info.username}",
+            flush=True
+        )
 
         LOGGER.info(
             f"<--- @{bot_info.username} Started --->"
