@@ -1,4 +1,3 @@
-
 FROM python:3.11-slim
 
 ENV PYTHONUNBUFFERED=1 \
@@ -16,11 +15,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY requirements.txt ./requirements.txt
 
 RUN python -m pip install --upgrade pip && \
-    pip install -r requirements.txt
+    pip install -r requirements.txt && \
+    pip uninstall -y pyrogram || true && \
+    pip install --force-reinstall --no-deps pyrofork==2.3.61
 
 COPY . .
 
 RUN install -m 755 /app/appxdl /usr/local/bin/appxdl
 
 CMD ["python", "main.py"]
-
