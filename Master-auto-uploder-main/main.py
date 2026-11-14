@@ -3,6 +3,12 @@ import socket
 import asyncio
 import threading
 
+# IMPORTANT: Client aur sab modules banne se PEHLE loop set karo.
+# Pyrogram Client apna loop import/creation ke time yaad rakhta hai; agar baad me
+# asyncio.run() naya loop banaye to handlers (updates) kabhi chalte hi nahi.
+loop = asyncio.new_event_loop()
+asyncio.set_event_loop(loop)
+
 from pyrogram import filters
 from pyrogram.errors import FloodWait
 from pyrogram.handlers import MessageHandler, RawUpdateHandler
@@ -110,7 +116,7 @@ if __name__ == "__main__":
     threading.Thread(target=run_flask, daemon=True).start()
 
     try:
-        asyncio.run(main())
+        loop.run_until_complete(main())
     except KeyboardInterrupt:
         LOGGER.info("Bot stopped manually")
     except Exception:
