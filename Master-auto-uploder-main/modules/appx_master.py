@@ -65,6 +65,7 @@ async def password_login(email, password, api):
         hdr = {**headers, "Content-Type": "application/json"}
         
         login = await scraper.post(f"{api}/post/userLogin?extra_details=0", json=payload, headers=hdr)
+        LOGGER.error(f"LOGIN DEBUG status={login.status_code} body={login.text[:200]!r}")
         login_data = login.json()
         
         if isinstance(login_data, dict):
