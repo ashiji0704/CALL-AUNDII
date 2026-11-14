@@ -1,10 +1,11 @@
 import os
+import socket
 import asyncio
 import threading
 
 from pyrogram import filters
 from pyrogram.errors import FloodWait
-from pyrogram.handlers import MessageHandler
+from pyrogram.handlers import MessageHandler, RawUpdateHandler
 
 # listener pyrogram.Client me listen() jodta hai (pyromod ki jagah)
 from listener import Client
@@ -29,6 +30,10 @@ def home():
 def run_flask():
     port = int(os.environ.get("PORT", 8080))
     app.run(host="0.0.0.0", port=port, use_reloader=False)
+
+
+async def debug_raw(client, update, users, chats):
+    print(f"RAW UPDATE: {type(update).__name__}", flush=True)
 
 
 async def debug_message(client, message):
@@ -65,10 +70,21 @@ async def main():
                 await asyncio.sleep(wait)
         bot_started = True
 
+        bot.add_handler(RawUpdateHandler(debug_raw), group=-200)
         bot.add_handler(MessageHandler(debug_message, filters.private), group=99)
 
         bot_info = await bot.get_me()
         print(f"BOT STARTED: @{bot_info.username}", flush=True)
+
+        # Test: bot start hote hi owner ko message bhejo (outbound check)
+        try:
+            await bot.send_message(
+                Config.ADMIN_ID,
+                f"Bot online ✅ host={socket.gethostname()} ADMIN_ID={Config.ADMIN_ID}"
+            )
+            print("STARTUP MESSAGE SENT", flush=True)
+        except Exception as e:
+            print(f"STARTUP MESSAGE FAILED: {e!r}", flush=True)
 
         tasks.append(asyncio.create_task(recover_incomplete_batches(bot)))
         tasks.append(asyncio.create_task(start_daily_schedulers(bot)))
