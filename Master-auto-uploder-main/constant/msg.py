@@ -141,7 +141,7 @@ HELP = """<b>➣━━━━━━━ 📚 HELP ━━━━━━━➣</b>
 
 <b>➣━━━━━━━━━━━━━━━━━➣</b>
 
-{}"""
+<a href="{}">💬 Contact Owner</a>"""
 
 INVALID_TIME_FORMAT = """<b>➣━━━━━━━ ❌ ERROR ━━━━━━━➣</b>
 
@@ -293,7 +293,7 @@ START = """
 
 <b>➣━━━━━━━━━━━━━━━━━➣</b>
 
-{}"""
+<a href="{}">💬 Contact Owner</a>"""
 
 THUMBNAIL_OPTIONS = """<b>➣━━━━━━━ 🖼 THUMBNAIL ━━━━━━━➣</b>
 
