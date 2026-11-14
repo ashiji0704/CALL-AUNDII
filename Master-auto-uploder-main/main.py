@@ -3,6 +3,7 @@ import asyncio
 import threading
 
 from pyrogram import filters
+from pyrogram.errors import FloodWait
 from pyrogram.handlers import MessageHandler
 
 # listener pyrogram.Client me listen() jodta hai (pyromod ki jagah)
@@ -53,7 +54,15 @@ async def main():
     bot_started = False
 
     try:
-        await bot.start()
+        # Telegram login par FloodWait aaye to crash karne ke bajay wait karke retry
+        while True:
+            try:
+                await bot.start()
+                break
+            except FloodWait as e:
+                wait = int(e.value) + 5
+                print(f"FLOOD_WAIT on login: sleeping {wait}s", flush=True)
+                await asyncio.sleep(wait)
         bot_started = True
 
         bot.add_handler(MessageHandler(debug_message, filters.private), group=99)
