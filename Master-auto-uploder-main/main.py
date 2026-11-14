@@ -2,7 +2,7 @@
 import os
 import asyncio
 import threading
-
+from pyrogram.handlers import MessageHandler
 # IMPORTANT: Import Pyromod Client before other Pyrogram-related modules
 from pyromod import Client
 
@@ -51,6 +51,15 @@ async def main():
     try:
         # Start Telegram bot
         await bot.start()
+        bot.add_handler(
+    MessageHandler(
+        lambda client, message: LOGGER.info(
+            f"INCOMING MESSAGE: {message.text}"
+        ),
+        filters.private
+    ),
+    group=99
+)
         bot_started = True
 
         bot_info = await bot.get_me()
