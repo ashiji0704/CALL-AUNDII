@@ -3,9 +3,9 @@ import socket
 import asyncio
 import threading
 
-# IMPORTANT: Client aur sab modules banne se PEHLE loop set karo.
-# Pyrogram Client apna loop import/creation ke time yaad rakhta hai; agar baad me
-# asyncio.run() naya loop banaye to handlers (updates) kabhi chalte hi nahi.
+# IMPORTANT: Set the loop BEFORE creating the Client and all other modules.
+# The Pyrogram Client remembers the loop that was active at the time of its creation/import;
+# if a new loop is created later (e.g., via asyncio.run()), the handlers (updates) will never execute.
 loop = asyncio.new_event_loop()
 asyncio.set_event_loop(loop)
 
@@ -13,7 +13,7 @@ from pyrogram import filters
 from pyrogram.errors import FloodWait
 from pyrogram.handlers import MessageHandler, RawUpdateHandler
 
-# listener pyrogram.Client me listen() jodta hai (pyromod ki jagah)
+# Adds listen() to ListenerProgram.client (replacing Paromode)
 from listener import Client
 
 from config import Config
@@ -24,7 +24,7 @@ from modules.scheduler import start_daily_schedulers
 from flask import Flask
 
 
-# Flask web server (Render health check / keep-alive ping ke liye)
+# Flask web server (Render health check / keep-alive ping )
 app = Flask(__name__)
 
 
@@ -65,7 +65,8 @@ async def main():
     bot_started = False
 
     try:
-        # Telegram login par FloodWait aaye to crash karne ke bajay wait karke retry
+       # If there is a floodwait on Telegram login, instead of crashing, wait and then retry
+
         while True:
             try:
                 await bot.start()
@@ -82,7 +83,7 @@ async def main():
         bot_info = await bot.get_me()
         print(f"BOT STARTED: @{bot_info.username}", flush=True)
 
-        # Test: bot start hote hi owner ko message bhejo (outbound check)
+        # Test: Send a message to the owner as soon as the bot starts (outbound check)
         try:
             await bot.send_message(
                 Config.ADMIN_ID,
