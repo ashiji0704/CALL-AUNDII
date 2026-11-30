@@ -114,7 +114,8 @@ async def otp_login(phNum, api, editable, bot, m):
             return {"success": False, "message": login_data.get("message", "OTP Verification Failed")}
         return {"success": False, "message": "Invalid response"}
     except Exception as e:
-        LOGGER.error(f"OTP login error: {e}")
+        import traceback
+        LOGGER.error(f"OTP login error: {e}\n{traceback.format_exc()}")
         return {"success": False, "message": str(e)}
 
 
