@@ -5,6 +5,8 @@ Reconstructed from appx_master.so analysis
 import asyncio
 import re
 import jwt
+import secrets
+import time
 import pytz
 from datetime import datetime
 from pyrogram.types import InlineKeyboardButton as KB, InlineKeyboardMarkup as KM
@@ -91,7 +93,7 @@ async def otp_login(phNum, api, editable, bot, m):
         # Wait for OTP input
         input2 = await bot.listen(chat_id=m.chat.id, timeout=120)
         otp = input2.text.strip()
-        
+        device_id = f"WebBrowser{int(time.time() * 1000)}{secrets.token_hex(6)}"
         r2 = await scraper.get(
             f"{api}/get/otpverify",
             params={
