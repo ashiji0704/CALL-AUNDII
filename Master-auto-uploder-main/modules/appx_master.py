@@ -92,7 +92,7 @@ async def otp_login(phNum, api, editable, bot, m):
         input2 = await bot.listen(chat_id=m.chat.id, timeout=120)
         otp = input2.text.strip()
         
-        r2 = await scraper.post(f"{api}/verifyOtp", json={"phone": phNum, "otp": otp}, headers=headers)
+       r2 = await scraper.get(f"{api}/get/otpverify",params={"useremail": phNum,"otp": otp,"device_id": device_id,"mydeviceid": "","mydeviceid2": ""},headers=headers)
         login_data = r2.json()
         
         if isinstance(login_data, dict):
