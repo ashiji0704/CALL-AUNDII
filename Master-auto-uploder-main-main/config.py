@@ -19,7 +19,9 @@ class Config(object):
     # --- Settings ---
     DB_NAME = os.environ.get("DB_NAME", "Cluster0")
     ADMIN_ID = _int("ADMIN_ID", _int("OWNER", 8195746277))
-    LOG_CHANNEL = os.environ.get("LOG_CHANNEL", "-1004365720978")  # Make the bot an admin
+    # Separate private log supergroup. LOG_CHANNEL remains a backward-compatible fallback.
+    LOG_GROUP_ID = os.environ.get("LOG_GROUP_ID", os.environ.get("LOG_CHANNEL", "-1004365720978")).strip()
+    LOG_CHANNEL = LOG_GROUP_ID
     USERLINK = os.environ.get("USERLINK", "https://t.me/dddddiuhdd")
     TUTORIAL_VIDEO = os.environ.get("TUTORIAL_VIDEO", "https://t.me/testing_extractor6554bot")
 
