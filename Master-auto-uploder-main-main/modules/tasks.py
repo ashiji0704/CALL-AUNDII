@@ -135,8 +135,12 @@ def _resolve_forum_topic_title(subject_name: str, topic_name: str, chapter_name:
             candidate
             and candidate.lower() not in ("general", "none", "null", "n/a", "untitled")
             and candidate.lower() not in GENERIC_CONTAINER_NAMES
+            and candidate.lower() != clean_sub.lower()
         ):
-            return candidate[:120]
+            # Include subject in the title so identically named chapters in different subjects
+            # do not get merged into the same Telegram topic.
+            scoped_title = f"{clean_sub} — {candidate}" if clean_sub else candidate
+            return scoped_title[:120]
 
     if clean_sub and clean_sub.lower() not in ("general", "none", "null", "n/a"):
         return clean_sub[:120]
@@ -223,27 +227,20 @@ def _inject_subject_in_caption(caption: str, subject_name: str) -> str:
 
 
 def _format_item_captions(
-    style_key: str,
-    name: str,
-    course_name: str,
-    subjectname: str,
-    topicname: str,
-    ts_str: str,
-    credit: str,
+    style_key: str, name: str, course_name: str, subjectname: str,
+    topicname: str, ts_str: str, credit: str,
 ) -> tuple[str, str]:
-    safe_credit = credit.strip() if credit and str(credit).lower() != "no" else DEV_BRAND
-    styles = getattr(msg, "CAPTION_STYLES", {})
-    chosen = styles.get(str(style_key)) or styles.get("1")
-    if chosen:
-        v_cap = chosen["video"].format(name, course_name, topicname, ts_str, safe_credit)
-        p_cap = chosen["pdf"].format(name, course_name, topicname, ts_str, safe_credit)
-    else:
-        v_cap = msg.VIDEO_CAPTION_V2.format(name, course_name, topicname, ts_str, safe_credit)
-        p_cap = msg.PDF_CAPTION_V2.format(name, course_name, topicname, ts_str, safe_credit)
-
-    v_cap = _inject_subject_in_caption(v_cap, subjectname)
-    p_cap = _inject_subject_in_caption(p_cap, subjectname)
-    return v_cap, p_cap
+    date_text = ts_str if ts_str and ts_str != "N/A" else time.strftime("%d-%m-%Y")
+    def make(label):
+        return (
+            f"<b>{label} NAME:</b> {html.escape(str(name))}\n"
+            f"<b>Chapter name:</b> {html.escape(str(topicname))}\n"
+            f"<b>Subject:</b> {html.escape(str(subjectname))}\n"
+            f"<b>Batch name:</b> {html.escape(str(course_name))}\n"
+            f"<b>Date:</b> {html.escape(str(date_text))}\n"
+            f"<b>Uploaded by:</b> {html.escape(str(credit).strip() if credit and str(credit).lower() != 'no' else DEV_BRAND)}"
+        )
+    return make("LECTURE"), make("PDF")
 
 
 async def _maybe_await(val):
@@ -317,8 +314,8 @@ async def _notify_failed_file(
     )
     LOGGER.warning(f"[Skipped] Batch={course_id} | {name} | {reason} | URL={primary_preview[:85]}")
     try:
-        if Config.LOG_CHANNEL:
-            await bot.send_message(int(Config.LOG_CHANNEL), alert_text)
+        if Config.LOG_GROUP_ID:
+            await bot.send_message(int(Config.LOG_GROUP_ID), alert_text)
     except Exception:
         pass
 
@@ -447,6 +444,7 @@ async def process_single_item(
     progress_cb=None,
     forum_id: int | None = None,
     force_reupload: bool = False,
+    log_forum_id: int | None = None,
 ):
     raw_name = url_data.get("name", "Untitled")
     name = await _maybe_await(helper.sanitize_name(raw_name))
@@ -582,6 +580,7 @@ async def process_single_item(
                         target_thread_id,
                         thumb,
                         progress_cb=progress_cb,
+                        log_forum_id=log_forum_id,
                     )
                     if sent_msg:
                         await db_instance.mark_file_uploaded(course_id, primary_url, chat_id)
@@ -633,23 +632,22 @@ async def process_single_item(
                                 f"📦 <code>{helper._format_bytes(cur)} / {helper._format_bytes(tot)}</code>"
                             )
 
-                    prog = await bot.send_document(
-                        chat_id=int(chat_id),
-                        document=pdf_path,
-                        caption=pdf_caption,
-                        file_name=f"{name}.pdf",
-                        message_thread_id=target_thread_id,
-                        progress=_pdf_up_progress,
-                    )
-                    try:
-                        if Config.LOG_CHANNEL:
-                            log_msg = await prog.copy(int(Config.LOG_CHANNEL))
-                            if log_msg:
-                                await db_instance.save_msg_id(primary_url, log_msg.id)
-                        else:
-                            await db_instance.save_msg_id(primary_url, prog.id)
-                    except Exception:
-                        pass
+                    source_chat = int(Config.LOG_GROUP_ID) if Config.LOG_GROUP_ID else int(chat_id)
+                    source_thread = log_forum_id if Config.LOG_GROUP_ID else target_thread_id
+                    source_kwargs = {
+                        "chat_id": source_chat, "document": pdf_path,
+                        "caption": pdf_caption, "file_name": f"{name}.pdf",
+                        "progress": _pdf_up_progress,
+                    }
+                    if source_thread and int(source_thread) > 1:
+                        source_kwargs["message_thread_id"] = int(source_thread)
+                    source_msg = await bot.send_document(**source_kwargs)
+                    await db_instance.save_msg_id(primary_url, source_msg.id)
+                    if Config.LOG_GROUP_ID:
+                        main_kwargs = {"chat_id": int(chat_id), "message_thread_id": target_thread_id}
+                        prog = await source_msg.copy(**main_kwargs)
+                    else:
+                        prog = source_msg
 
                     await db_instance.mark_file_uploaded(course_id, primary_url, chat_id)
                     counters["pdf"] += 1
@@ -705,22 +703,22 @@ async def process_single_item(
                     f"🛠 <i>Powered by <b>{DEV_BRAND}</b></i>"
                 )
 
-                prog = await bot.send_document(
-                    chat_id=int(chat_id),
-                    document=html_path,
-                    caption=quiz_caption,
-                    file_name=f"{name}.html",
-                    message_thread_id=target_thread_id,
-                )
-                try:
-                    if Config.LOG_CHANNEL:
-                        log_msg = await prog.copy(int(Config.LOG_CHANNEL))
-                        if log_msg:
-                            await db_instance.save_msg_id(primary_url, log_msg.id)
-                    else:
-                        await db_instance.save_msg_id(primary_url, prog.id)
-                except Exception:
-                    pass
+                source_chat = int(Config.LOG_GROUP_ID) if Config.LOG_GROUP_ID else int(chat_id)
+                source_thread = log_forum_id if Config.LOG_GROUP_ID else target_thread_id
+                source_kwargs = {
+                    "chat_id": source_chat, "document": html_path,
+                    "caption": quiz_caption, "file_name": f"{name}.html",
+                }
+                if source_thread and int(source_thread) > 1:
+                    source_kwargs["message_thread_id"] = int(source_thread)
+                source_msg = await bot.send_document(**source_kwargs)
+                await db_instance.save_msg_id(primary_url, source_msg.id)
+                if Config.LOG_GROUP_ID:
+                    prog = await source_msg.copy(
+                        chat_id=int(chat_id), message_thread_id=target_thread_id
+                    )
+                else:
+                    prog = source_msg
 
                 await db_instance.mark_file_uploaded(course_id, primary_url, chat_id)
                 counters["pdf"] += 1
@@ -782,7 +780,29 @@ async def start_live_stream_batch(
     thumb = data.get("thumb", None)
     chat_id = data.get("group_id", "")
     user_id = data.get("user_id", "")
+    selected_subjects = data.get("selected_subjects") or []
     start_time = time.time()
+
+    # Create the log-group batch topic before any media is copied there.
+    log_forum_id = None
+    if Config.LOG_GROUP_ID:
+        log_forum_id = await _get_or_create_forum_topic(bot, int(Config.LOG_GROUP_ID), str(course_name))
+
+    # The batch thumbnail is always the first post in the main group's batch topic.
+    batch_intro_topic = await _get_or_create_forum_topic(bot, int(chat_id), str(course_name)) if chat_id else None
+    if thumb and batch_intro_topic:
+        try:
+            thumb_msg = await bot.send_photo(
+                chat_id=int(chat_id), photo=thumb,
+                caption=f"📚 <b>Batch:</b> {html.escape(str(course_name))}\n🆔 <code>{html.escape(str(course_id))}</code>",
+                message_thread_id=int(batch_intro_topic),
+            )
+            try:
+                await thumb_msg.pin(disable_notification=True)
+            except Exception as pin_error:
+                LOGGER.warning(f"Could not pin batch thumbnail: {pin_error}")
+        except Exception as thumb_error:
+            LOGGER.warning(f"Could not post batch thumbnail: {thumb_error}")
 
     ephemeral_msgs: list = []
     if status_msg:
@@ -890,6 +910,7 @@ async def start_live_stream_batch(
                 queue,
                 stats,
                 stop_check=lambda: is_batch_stopped(batch_key),
+                selected_subjects=selected_subjects,
             )
         except RateLimitError as rle:
             err_card = (
@@ -966,6 +987,7 @@ async def start_live_stream_batch(
                     progress_cb=update_live_action,
                     forum_id=forum_id,
                     force_reupload=force_reupload,
+                    log_forum_id=log_forum_id,
                 )
             except Exception as e:
                 LOGGER.error(f"Consumer item error: {e}")

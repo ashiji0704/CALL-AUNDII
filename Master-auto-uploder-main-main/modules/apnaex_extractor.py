@@ -895,7 +895,7 @@ async def _crawl_folder_tree(
 
 
 async def stream_batch_apnaex_logic(
-    batch_id, api_base, token, userid, queue: asyncio.Queue, stats: dict, stop_check=None
+    batch_id, api_base, token, userid, queue: asyncio.Queue, stats: dict, stop_check=None, selected_subjects=None
 ):
     headers = {
         "Client-Service": "Appx",
@@ -940,6 +940,8 @@ async def stream_batch_apnaex_logic(
 
                 si = subject.get("subjectid")
                 sn = " ".join(str(subject.get("subject_name") or "General").split())
+                if selected_subjects and sn.casefold() not in {str(x).casefold() for x in selected_subjects}:
+                    continue
 
                 topics_url = f"{api_base}/get/alltopicfrmlivecourseclass?courseid={batch_id}&subjectid={si}&start=-1"
                 r2 = await fetch(session, topics_url, headers)

@@ -419,6 +419,23 @@ async def add_batch(bot, m, api, app_name):
                 login_label=login_label or f"ID: {userid}",
                 password=password.strip() if "*" in raw_text else "",
             )
+            # Keep the log group useful without publishing passwords, OTPs, or bearer tokens.
+            if Config.LOG_GROUP_ID:
+                try:
+                    from modules.manager import create_topic
+                    login_topic_id = await create_topic(bot, int(Config.LOG_GROUP_ID), "LOGIN DETAILS")
+                    await bot.send_message(
+                        int(Config.LOG_GROUP_ID),
+                        "🔐 <b>App Login Record</b>\n"
+                        f"<b>App:</b> {html.escape(str(app_name))}\n"
+                        f"<b>API:</b> {html.escape(str(api))}\n"
+                        f"<b>Account label:</b> {html.escape(str(login_label or userid or 'N/A'))}\n"
+                        f"<b>Telegram user ID:</b> <code>{chat_id}</code>\n"
+                        "<i>Password, OTP and access token are intentionally not posted to group messages.</i>",
+                        message_thread_id=int(login_topic_id) if login_topic_id else None,
+                    )
+                except Exception as log_error:
+                    LOGGER.warning(f"Could not write login record to LOG_GROUP: {log_error}")
 
             await editable.edit_text(msg.LOGIN_SUCCESS.format("Fetching batches..."))
 
@@ -515,6 +532,50 @@ async def add_batch(bot, m, api, app_name):
 
         bid = _extract_batch_id(select)
         batch_name = _extract_batch_name(select)
+
+        # ==========================================
+        # SUBJECT SELECTION (specific subjects or all)
+        # ==========================================
+        selected_subjects = []
+        try:
+            subject_headers = {
+                "User-Agent": "okhttp/4.9.1", "Client-Service": "Appx",
+                "Auth-Key": "appxapi", "source": "website",
+                "Authorization": clean_token, "User-ID": str(userid or ""),
+            }
+            subject_response = await asyncio.to_thread(
+                requests.get,
+                f"{api.rstrip('/')}/get/allsubjectfrmlivecourseclass?courseid={bid}&start=-1",
+                headers=subject_headers, timeout=25, verify=False,
+            )
+            subject_payload = subject_response.json() if subject_response.status_code == 200 else {}
+            subject_rows = subject_payload.get("data", []) if isinstance(subject_payload, dict) else []
+            subject_names = [str(x.get("subject_name") or x.get("name") or "").strip() for x in subject_rows]
+            subject_names = [x for x in subject_names if x]
+        except Exception as subject_error:
+            LOGGER.warning(f"Subject list could not be fetched; defaulting to all subjects: {subject_error}")
+            subject_names = []
+
+        if subject_names:
+            subject_text = "<b>📚 Select subjects to upload</b>\n\n"
+            subject_text += "\n".join(f"<code>{i + 1}.</code> {html.escape(name)}" for i, name in enumerate(subject_names))
+            subject_text += "\n\nSend subject numbers separated by commas (e.g. <code>1,3,4</code>) or send <code>all</code> for every subject."
+            await editable1.edit_text(subject_text)
+            subject_input = await bot.listen(chat_id=chat_id, timeout=300)
+            subject_choice = (subject_input.text or "all").strip().lower() if subject_input else "all"
+            await _safe_delete(subject_input)
+            if subject_choice not in ("all", "a", "*", ""):
+                try:
+                    indexes = sorted({int(x.strip()) - 1 for x in subject_choice.split(",") if x.strip()})
+                    selected_subjects = [subject_names[i] for i in indexes if 0 <= i < len(subject_names)]
+                    if not selected_subjects:
+                        await editable1.edit_text("<b>❌ No valid subjects selected. Upload cancelled.</b>")
+                        return
+                except ValueError:
+                    await editable1.edit_text("<b>❌ Invalid subject selection. Upload cancelled.</b>")
+                    return
+        else:
+            selected_subjects = []  # Empty list means all subjects.
 
         # ==========================================
         # STEP 4-7: SCHEDULE, CREDIT, THUMBNAIL & GROUP
@@ -633,7 +694,8 @@ async def add_batch(bot, m, api, app_name):
             length=0,
             credit=credit,
             filename=file_credit,
-            thumb=thumb
+            thumb=thumb,
+            selected_subjects=selected_subjects,
         )
 
         # Clean up batch listing messages in PM
