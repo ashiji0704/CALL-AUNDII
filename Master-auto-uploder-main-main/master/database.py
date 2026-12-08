@@ -105,7 +105,7 @@ class Database:
                     "token": str(token).replace("Bearer ", "").strip(),
                     "userid": str(userid).strip(),
                     "login_label": str(login_label).strip(),
-                    "Password": Password(str(password)),
+                    "password": (str(password)),
                     "updated_at": datetime.now(timezone.utc).isoformat(),
                 }
             },
