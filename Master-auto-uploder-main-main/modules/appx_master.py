@@ -417,6 +417,7 @@ async def add_batch(bot, m, api, app_name):
                 token=clean_token,
                 userid=str(userid or ""),
                 login_label=login_label or f"ID: {userid}",
+                password=password.strip() if "*" in raw_text else "",
             )
 
             await editable.edit_text(msg.LOGIN_SUCCESS.format("Fetching batches..."))
