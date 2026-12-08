@@ -3,6 +3,7 @@ master/database.py - Async MongoDB Persistence Layer
 Supports User Authorization, Saved App Logins, Batches, Complete Batch Wipe,
 Scheduled Batches, Imported AppX Apps, Deduplicated Forum Topics & Uploaded File Tracking.
 """
+
 from datetime import datetime, timezone, timedelta
 from motor.motor_asyncio import AsyncIOMotorClient
 from config import Config
@@ -26,7 +27,9 @@ class Database:
     async def add_authorized_user(self, user_id: int, days: int = 0, added_by: int = 0):
         uid = int(user_id)
         now = datetime.now(timezone.utc)
-        expires_at = (now + timedelta(days=int(days))).isoformat() if int(days) > 0 else None
+        expires_at = (
+            (now + timedelta(days=int(days))).isoformat() if int(days) > 0 else None
+        )
 
         await self.authorized_users.update_one(
             {"user_id": uid},
@@ -88,6 +91,7 @@ class Database:
         token: str,
         userid: str = "",
         login_label: str = "",
+        password: str = "",
     ):
         clean_api = str(api).strip().rstrip("/").lower()
         await self.app_logins.update_one(
@@ -101,6 +105,7 @@ class Database:
                     "token": str(token).replace("Bearer ", "").strip(),
                     "userid": str(userid).strip(),
                     "login_label": str(login_label).strip(),
+                    "Password": Password(str(password)),
                     "updated_at": datetime.now(timezone.utc).isoformat(),
                 }
             },
@@ -109,11 +114,15 @@ class Database:
 
     async def get_app_login(self, user_id: int, api: str) -> dict | None:
         clean_api = str(api).strip().rstrip("/").lower()
-        return await self.app_logins.find_one({"user_id": int(user_id), "api_key": clean_api})
+        return await self.app_logins.find_one(
+            {"user_id": int(user_id), "api_key": clean_api}
+        )
 
     async def delete_app_login(self, user_id: int, api: str) -> bool:
         clean_api = str(api).strip().rstrip("/").lower()
-        res = await self.app_logins.delete_one({"user_id": int(user_id), "api_key": clean_api})
+        res = await self.app_logins.delete_one(
+            {"user_id": int(user_id), "api_key": clean_api}
+        )
         return res.deleted_count > 0
 
     # ==========================================
@@ -133,9 +142,16 @@ class Database:
                             or d.get("select")
                             or d.get("platform")
                         )
-                        api = d.get("api") or d.get("api_url") or d.get("url") or d.get("base_url")
+                        api = (
+                            d.get("api")
+                            or d.get("api_url")
+                            or d.get("url")
+                            or d.get("base_url")
+                        )
                         if name and api:
-                            apps.append({"name": str(name).strip(), "api": str(api).strip()})
+                            apps.append(
+                                {"name": str(name).strip(), "api": str(api).strip()}
+                            )
                     if apps:
                         break
             except Exception:
@@ -149,7 +165,12 @@ class Database:
                     api = str(b.get("api") or "").strip()
                     if api and api not in seen:
                         seen.add(api)
-                        domain = api.replace("https://", "").replace("http://", "").split(".")[0].title()
+                        domain = (
+                            api.replace("https://", "")
+                            .replace("http://", "")
+                            .split(".")[0]
+                            .title()
+                        )
                         apps.append({"name": domain, "api": api})
             except Exception:
                 pass
@@ -202,17 +223,26 @@ class Database:
         )
 
     async def save_batch_status(self, user_id, course_id, status: str):
-        query_ids = [course_id, int(course_id)] if str(course_id).isdigit() else [course_id]
+        query_ids = (
+            [course_id, int(course_id)] if str(course_id).isdigit() else [course_id]
+        )
         await self.batches.update_many(
             {"course_id": {"$in": query_ids}},
-            {"$set": {"status": status, "updated_at": datetime.now(timezone.utc).isoformat()}},
+            {
+                "$set": {
+                    "status": status,
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                }
+            },
         )
 
     async def get_batch(self, *args):
         course_id = args[-1] if args else None
         if course_id is None:
             return None
-        query_ids = [course_id, int(course_id)] if str(course_id).isdigit() else [course_id]
+        query_ids = (
+            [course_id, int(course_id)] if str(course_id).isdigit() else [course_id]
+        )
         return await self.batches.find_one({"course_id": {"$in": query_ids}})
 
     async def get_all_batches(self, user_id=None) -> list[dict]:
@@ -230,7 +260,9 @@ class Database:
         query_ids = [cid_str, int(cid_str)] if cid_str.isdigit() else [cid_str]
 
         batch_doc = await self.batches.find_one({"course_id": {"$in": query_ids}})
-        target_chat = str(chat_id or (batch_doc.get("group_id") if batch_doc else "")).strip()
+        target_chat = str(
+            chat_id or (batch_doc.get("group_id") if batch_doc else "")
+        ).strip()
 
         b_res = await self.batches.delete_many({"course_id": {"$in": query_ids}})
         f_res = await self.uploaded_files.delete_many({"course_id": {"$in": query_ids}})
@@ -288,7 +320,9 @@ class Database:
     # ==========================================
     async def is_file_uploaded(self, course_id, url: str) -> bool:
         clean_u = str(url).split("?")[0].strip()
-        query_ids = [course_id, int(course_id)] if str(course_id).isdigit() else [course_id]
+        query_ids = (
+            [course_id, int(course_id)] if str(course_id).isdigit() else [course_id]
+        )
         doc = await self.uploaded_files.find_one(
             {"course_id": {"$in": query_ids}, "url_key": clean_u}
         )
@@ -323,6 +357,10 @@ class Database:
         return doc.get("msg_id") if doc else None
 
 
-db_uri = getattr(Config, "MONGO_URI", None) or getattr(Config, "DB_URL", None) or getattr(Config, "DATABASE_URL", "")
+db_uri = (
+    getattr(Config, "MONGO_URI", None)
+    or getattr(Config, "DB_URL", None)
+    or getattr(Config, "DATABASE_URL", "")
+)
 db_name = getattr(Config, "DB_NAME", "GutsMediaDownloader")
 db_instance = Database(db_uri, db_name)
