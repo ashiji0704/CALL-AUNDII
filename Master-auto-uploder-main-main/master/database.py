@@ -196,6 +196,7 @@ class Database:
         credit=None,
         filename=None,
         thumb=None,
+        selected_subjects=None,
     ):
         batch_data = {
             "user_id": user_id,
@@ -209,6 +210,7 @@ class Database:
             "credit": credit,
             "filename": filename,
             "thumb": thumb,
+            "selected_subjects": list(selected_subjects or []),
             "status": "running",
             "updated_at": datetime.now(timezone.utc).isoformat(),
         }

@@ -408,7 +408,7 @@ async def sanitize_name(name):
     return name if name else "untitled"
 
 
-async def send_vid(bot, url, caption, filename, name, chat_id, forum_id=None, thumbs=None, progress_cb=None):
+async def send_vid(bot, url, caption, filename, name, chat_id, forum_id=None, thumbs=None, progress_cb=None, log_forum_id=None):
     thumb = None
     try:
         if thumbs:
@@ -435,8 +435,11 @@ async def send_vid(bot, url, caption, filename, name, chat_id, forum_id=None, th
                     f"📦 <code>{_format_bytes(current)} / {_format_bytes(total)}</code> • ⚡ <code>{_format_bytes(speed)}/s</code> • ⏳ <code>{eta_s}s</code>"
                 )
 
+        # Upload the original media into the LOG GROUP first, then copy it to the main group.
+        has_log_group = bool(Config.LOG_GROUP_ID)
+        source_chat = int(Config.LOG_GROUP_ID) if has_log_group else int(chat_id)
         send_kwargs = dict(
-            chat_id=int(chat_id),
+            chat_id=source_chat,
             video=filename,
             caption=caption,
             duration=dur,
@@ -445,22 +448,19 @@ async def send_vid(bot, url, caption, filename, name, chat_id, forum_id=None, th
             supports_streaming=True,
             progress=_tg_upload_progress,
         )
-        if forum_id and int(forum_id) > 1:
-            send_kwargs["message_thread_id"] = int(forum_id)
+        source_thread = log_forum_id if has_log_group else forum_id
+        if source_thread and int(source_thread) > 1:
+            send_kwargs["message_thread_id"] = int(source_thread)
 
-        reply = await bot.send_video(**send_kwargs)
+        source_msg = await bot.send_video(**send_kwargs)
+        await db_instance.save_msg_id(url, source_msg.id)
 
-        try:
-            if Config.LOG_CHANNEL:
-                log_msg = await reply.copy(int(Config.LOG_CHANNEL))
-                if log_msg:
-                    await db_instance.save_msg_id(url, log_msg.id)
-            else:
-                await db_instance.save_msg_id(url, reply.id)
-        except Exception as e:
-            LOGGER.error(f"Failed to copy to log: {e}")
-
-        return reply
+        if has_log_group:
+            main_kwargs = {"chat_id": int(chat_id)}
+            if forum_id and int(forum_id) > 1:
+                main_kwargs["message_thread_id"] = int(forum_id)
+            return await source_msg.copy(**main_kwargs)
+        return source_msg
     except Exception as e:
         LOGGER.error(f"send_vid error: {e}")
         return None

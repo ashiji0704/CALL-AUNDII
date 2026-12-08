@@ -22,7 +22,7 @@ async def check_and_send_from_db(
 ):
     """Check if a file is already uploaded in LOG_CHANNEL DB and forward it into the Subject Forum Topic."""
     try:
-        if not Config.LOG_CHANNEL or not forum_id or int(forum_id) <= 1:
+        if not Config.LOG_GROUP_ID or not forum_id or int(forum_id) <= 1:
             return False
 
         file_data = await db_instance.get_msg_id(url)
@@ -32,7 +32,7 @@ async def check_and_send_from_db(
             try:
                 await bot.copy_message(
                     chat_id=int(group_id),
-                    from_chat_id=int(Config.LOG_CHANNEL),
+                    from_chat_id=int(Config.LOG_GROUP_ID),
                     message_id=msg_id,
                     caption=target_caption,
                     message_thread_id=int(forum_id),
