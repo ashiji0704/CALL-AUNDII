@@ -15,7 +15,7 @@ import shutil
 import ssl
 import time
 from datetime import datetime
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlsplit, parse_qs
 import aiohttp
 import pytz
 from pyrogram.errors import FloodWait
@@ -157,10 +157,15 @@ def _format_duration(seconds: float) -> str:
 def _resolve_forum_topic_title(subject_name: str, topic_name: str, chapter_name: str = "") -> str:
     clean_sub = " ".join(str(subject_name or "").split()).strip()
     clean_chap = " ".join(str(chapter_name or "").split()).strip()
-    clean_topic = " ".join(str(topic_name or "").split()).split("▸")[0].strip()
+    raw_topic = " ".join(str(topic_name or "").split()).strip()
+    topic_parts = [part.strip() for part in raw_topic.split("▸") if part.strip()]
+    clean_topic = " - ".join(topic_parts)
 
     if "strategy" in clean_sub.lower() and clean_sub:
         return clean_sub[:120]
+    # Preserve the complete AppX nested hierarchy, e.g. "Home ▸ abc" -> "Home - abc".
+    if len(topic_parts) > 1:
+        return clean_topic[:120]
 
     for candidate in (clean_chap, clean_topic):
         if (
@@ -169,10 +174,29 @@ def _resolve_forum_topic_title(subject_name: str, topic_name: str, chapter_name:
             and candidate.lower() not in GENERIC_CONTAINER_NAMES
         ):
             return candidate[:120]
-
     if clean_sub and clean_sub.lower() not in ("general", "none", "null", "n/a"):
         return clean_sub[:120]
     return "General"
+
+
+def _unwrap_pdf_viewer_url(url: str) -> tuple[str, str]:
+    """Return (actual PDF URL, viewer URL) for supported PDF.js wrapper links.
+
+    Only unwraps the standard `file=` parameter. It deliberately preserves the
+    signed source URL and does not alter, guess, or manufacture encryption keys.
+    """
+    original = str(url or "").strip()
+    try:
+        parsed = urlsplit(original)
+        host = (parsed.hostname or "").lower()
+        path = (parsed.path or "").lower()
+        if host == "pdfweb.classx.co.in" and ("/pdfjs" in path or "viewer" in path):
+            values = parse_qs(parsed.query, keep_blank_values=True).get("file") or []
+            if values and values[0].startswith(("http://", "https://")):
+                return values[0], original
+    except Exception:
+        pass
+    return original, ""
 
 
 def _is_broken_or_error_url(url: str) -> tuple[bool, str]:
@@ -671,6 +695,8 @@ async def _notify_failed_file(
 
 async def _download_pdf_with_headers(url: str, pdf_path: str, url_data: dict, progress_cb=None) -> tuple[bool, str]:
     os.makedirs(os.path.dirname(pdf_path), exist_ok=True)
+    original_url = str(url or "").strip()
+    download_url, viewer_url = _unwrap_pdf_viewer_url(original_url)
     api_base = url_data.get("api_base", "")
     token = url_data.get("token", "")
     userid = str(url_data.get("userid", ""))
@@ -690,6 +716,9 @@ async def _download_pdf_with_headers(url: str, pdf_path: str, url_data: dict, pr
     if api_base:
         app_headers["Referer"] = f"{api_base.rstrip('/')}/"
         app_headers["Origin"] = api_base.rstrip("/")
+    elif viewer_url:
+        app_headers["Referer"] = viewer_url
+        app_headers["Origin"] = "https://pdfweb.classx.co.in"
 
     browser_headers = {
         "User-Agent": (
@@ -698,45 +727,49 @@ async def _download_pdf_with_headers(url: str, pdf_path: str, url_data: dict, pr
         ),
         "Accept": "application/pdf,application/octet-stream,*/*",
         "Accept-Encoding": "identity",
-        "Referer": "https://web.classx.co.in/",
+        "Referer": viewer_url or "https://web.classx.co.in/",
     }
 
     ssl_ctx = ssl.create_default_context()
     ssl_ctx.check_hostname = False
     ssl_ctx.verify_mode = ssl.CERT_NONE
-
-    timeout = aiohttp.ClientTimeout(total=120, connect=20)
+    timeout = aiohttp.ClientTimeout(total=180, connect=25)
     connector = aiohttp.TCPConnector(ssl=ssl_ctx)
-
     last_err = "Unknown PDF error"
+
     try:
         async with aiohttp.ClientSession(connector=connector, timeout=timeout) as session:
             for headers in (app_headers, browser_headers):
-                async with session.get(url, headers=headers, allow_redirects=True) as resp:
-                    if resp.status == 429:
-                        raise RateLimitError("HTTP 429 Too Many Requests from PDF server")
-                    if resp.status != 200:
-                        last_err = f"HTTP {resp.status} from PDF server"
-                        continue
+                try:
+                    async with session.get(download_url, headers=headers, allow_redirects=True) as resp:
+                        if resp.status == 429:
+                            raise RateLimitError("HTTP 429 Too Many Requests from PDF server")
+                        if resp.status != 200:
+                            last_err = f"HTTP {resp.status} from PDF server"
+                            continue
 
-                    content_type = resp.headers.get("Content-Type", "").lower()
-                    if "text/html" in content_type:
-                        body_snippet = (await resp.text(errors="ignore"))[:100].strip()
-                        last_err = f"Server returned HTML instead of PDF ({body_snippet})"
-                        continue
+                        content_type = resp.headers.get("Content-Type", "").lower()
+                        if "text/html" in content_type:
+                            body_snippet = (await resp.text(errors="ignore"))[:120].strip()
+                            last_err = f"Server returned HTML instead of PDF ({body_snippet})"
+                            continue
 
-                    total_bytes = int(resp.headers.get("Content-Length", 0))
-                    bytes_written = 0
-                    last_update = time.time()
-                    start_dl = last_update
+                        total_bytes = int(resp.headers.get("Content-Length", 0) or 0)
+                        bytes_written = 0
+                        last_update = time.time()
+                        start_dl = last_update
+                        first_bytes = bytearray()
 
-                    with open(pdf_path, "wb") as f:
-                        async for chunk in resp.content.iter_chunked(1048576):  # 1MB chunks
-                            if chunk:
+                        with open(pdf_path, "wb") as f:
+                            async for chunk in resp.content.iter_chunked(1024 * 1024):
+                                if not chunk:
+                                    continue
+                                if len(first_bytes) < 1024:
+                                    first_bytes.extend(chunk[:1024 - len(first_bytes)])
                                 f.write(chunk)
                                 bytes_written += len(chunk)
                                 now = time.time()
-                                if progress_cb and (now - last_update >= 6.0):
+                                if progress_cb and now - last_update >= 6.0:
                                     last_update = now
                                     speed = bytes_written / max(now - start_dl, 1.0)
                                     if total_bytes > 0:
@@ -752,16 +785,28 @@ async def _download_pdf_with_headers(url: str, pdf_path: str, url_data: dict, pr
                                             f"⬇️ <b>Downloading PDF:</b> <code>{helper._format_bytes(bytes_written)}</code> • ⚡ <code>{helper._format_bytes(speed)}/s</code>"
                                         )
 
-                    if bytes_written == 0:
-                        last_err = "Downloaded 0 bytes (empty file)"
-                        continue
-
-                    return True, ""
+                        # Do not accept a viewer page, login page, or arbitrary response as a PDF.
+                        if bytes_written == 0:
+                            last_err = "Downloaded 0 bytes (empty file)"
+                            continue
+                        if b"%PDF-" not in bytes(first_bytes):
+                            try:
+                                os.remove(pdf_path)
+                            except OSError:
+                                pass
+                            last_err = "Response is not a PDF file (missing %PDF header); the source may require its official viewer/key flow"
+                            continue
+                        return True, ""
+                except RateLimitError:
+                    raise
+                except (aiohttp.ClientError, asyncio.TimeoutError) as request_error:
+                    last_err = f"{type(request_error).__name__}: {request_error}"
+                    continue
             return False, last_err
     except RateLimitError:
         raise
     except asyncio.TimeoutError:
-        return False, "PDF download timed out (120s)"
+        return False, "PDF download timed out (180s)"
     except Exception as e:
         return False, f"{type(e).__name__}: {e}"
 
